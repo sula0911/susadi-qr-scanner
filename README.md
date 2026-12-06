@@ -1,0 +1,1 @@
+# susadi-qr-scanner
