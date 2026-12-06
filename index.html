@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+
+  <title>Susadi Education Centre</title>
+
+  <script src="https://unpkg.com/html5-qrcode"></script>
+
+  <style>
+    body {
+      margin: 0;
+      font-family: Arial, sans-serif;
+      background: #111;
+      color: white;
+      text-align: center;
+    }
+
+    header {
+      background: #ff7900;
+      padding: 20px;
+      font-size: 22px;
+      font-weight: bold;
+    }
+
+    .container {
+      max-width: 500px;
+      margin: 25px auto;
+      padding: 20px;
+    }
+
+    .card {
+      background: #222;
+      padding: 20px;
+      border-radius: 12px;
+      margin-bottom: 20px;
+    }
+
+    input {
+      width: 90%;
+      padding: 13px;
+      margin: 10px 0;
+      border-radius: 6px;
+      border: none;
+      font-size: 16px;
+    }
+
+    button {
+      background: #ff7900;
+      color: white;
+      border: none;
+      padding: 14px 25px;
+      border-radius: 7px;
+      font-size: 16px;
+      margin: 8px;
+      cursor: pointer;
+    }
+
+    #reader {
+      width: 100%;
+      margin: auto;
+    }
+
+    #result {
+      padding: 15px;
+      margin-top: 15px;
+      border-radius: 8px;
+      background: #333;
+      overflow-wrap: anywhere;
+    }
+  </style>
+</head>
+
+<body>
+
+<header>
+  SUSADI EDUCATION CENTRE
+  <br>
+  QR ATTENDANCE SCANNER
+</header>
+
+<div class="container">
+
+  <div class="card">
+
+    <h3>Class Information</h3>
+
+    <input
+      type="text"
+      id="classID"
+      placeholder="Enter Class ID"
+    >
+
+  </div>
+
+  <div class="card">
+
+    <h3>Scan Student QR Code</h3>
+
+    <div id="reader"></div>
+
+    <button onclick="startScanner()">
+      START SCANNER
+    </button>
+
+    <button onclick="stopScanner()">
+      STOP SCANNER
+    </button>
+
+    <div id="result">
+      Waiting for QR Code...
+    </div>
+
+  </div>
+
+</div>
+
+<script>
+
+let scanner = null;
+let scanned = false;
+
+function startScanner() {
+
+  scanned = false;
+
+  if (!scanner) {
+    scanner = new Html5Qrcode("reader");
+  }
+
+  scanner.start(
+    { facingMode: "environment" },
+    {
+      fps: 10,
+      qrbox: { width: 250, height: 250 }
+    },
+    onScanSuccess,
+    function(error) {}
+  ).catch(function(error) {
+
+    document.getElementById("result").innerHTML =
+      "Camera Error: " + error;
+
+  });
+
+}
+
+function stopScanner() {
+
+  if (scanner && scanner.isScanning) {
+
+    scanner.stop().catch(function(error) {
+      console.log(error);
+    });
+
+  }
+
+}
+
+function onScanSuccess(decodedText) {
+
+  if (scanned) return;
+
+  scanned = true;
+
+  stopScanner();
+
+  document.getElementById("result").innerHTML =
+    "QR Code Detected!<br>Student ID: " + decodedText;
+
+  // Attendance API connection will be added next.
+
+}
+
+</script>
+
+</body>
+</html>
