@@ -27,7 +27,7 @@
     .container {
       max-width: 500px;
       margin: 25px auto;
-      padding: 20px;
+      padding: 15px;
     }
 
     .card {
@@ -38,7 +38,8 @@
     }
 
     input {
-      width: 90%;
+      box-sizing: border-box;
+      width: 95%;
       padding: 13px;
       margin: 10px 0;
       border-radius: 6px;
@@ -57,6 +58,10 @@
       cursor: pointer;
     }
 
+    button:disabled {
+      opacity: 0.5;
+    }
+
     #reader {
       width: 100%;
       margin: auto;
@@ -69,6 +74,25 @@
       background: #333;
       overflow-wrap: anywhere;
     }
+
+    .paid {
+      background: #087b36 !important;
+      font-size: 20px;
+    }
+
+    .unpaid {
+      background: #a51d1d !important;
+      font-size: 20px;
+    }
+
+    .hidden {
+      display: none;
+    }
+
+    .small {
+      font-size: 13px;
+      color: #ccc;
+    }
   </style>
 </head>
 
@@ -77,40 +101,72 @@
 <header>
   SUSADI EDUCATION CENTRE
   <br>
-  QR ATTENDANCE SCANNER
+  QR ATTENDANCE SYSTEM
 </header>
 
 <div class="container">
 
-  <div class="card">
+  <!-- LOGIN -->
+  <div class="card" id="loginSection">
 
-    <h3>Class Information</h3>
+    <h3>Teacher Login</h3>
 
     <input
       type="text"
-      id="classID"
-      placeholder="Enter Class ID"
+      id="username"
+      placeholder="Username"
+      autocomplete="username"
     >
+
+    <input
+      type="password"
+      id="password"
+      placeholder="Password"
+      autocomplete="current-password"
+    >
+
+    <button onclick="login()">LOGIN</button>
+
+    <div id="loginResult"></div>
 
   </div>
 
-  <div class="card">
+  <!-- SCANNER -->
+  <div id="scannerSection" class="hidden">
 
-    <h3>Scan Student QR Code</h3>
+    <div class="card">
 
-    <div id="reader"></div>
+      <h3>Class Information</h3>
 
-    <button onclick="startScanner()">
-      START SCANNER
-    </button>
+      <input
+        type="text"
+        id="classID"
+        placeholder="Enter Class ID"
+      >
 
-    <button onclick="stopScanner()">
-      STOP SCANNER
-    </button>
-
-    <div id="result">
-      Waiting for QR Code...
     </div>
+
+    <div class="card">
+
+      <h3>Scan Student QR Code</h3>
+
+      <div id="reader"></div>
+
+      <button id="startButton" onclick="startScanner()">
+        START SCANNER
+      </button>
+
+      <button onclick="stopScanner()">
+        STOP SCANNER
+      </button>
+
+      <div id="result">
+        Waiting for QR Code...
+      </div>
+
+    </div>
+
+    <button onclick="logout()">LOGOUT</button>
 
   </div>
 
@@ -118,10 +174,112 @@
 
 <script>
 
-let scanner = null;
-let scanned = false;
+// =====================================
+// CONFIGURATION
+// =====================================
 
-function startScanner() {
+const WORKER_URL = "https://susadi-qr-scanner.sulakshana0911.workers.dev";
+
+// =====================================
+// VARIABLES
+// =====================================
+
+let scanner = null;
+let token = null;
+let scanned = false;
+let processing = false;
+
+// =====================================
+// API CONNECTION
+// =====================================
+
+async function apiRequest(data) {
+
+  const response = await fetch(WORKER_URL, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify(data)
+  });
+
+  const result = await response.json();
+
+  if (!response.ok) {
+    throw new Error(result.message || "Request failed");
+  }
+
+  return result;
+}
+
+// =====================================
+// LOGIN
+// =====================================
+
+async function login() {
+
+  const username =
+    document.getElementById("username").value.trim();
+
+  const password =
+    document.getElementById("password").value;
+
+  const output =
+    document.getElementById("loginResult");
+
+  if (!username || !password) {
+    output.innerHTML = "Enter username and password.";
+    return;
+  }
+
+  output.innerHTML = "Logging in...";
+
+  try {
+
+    const result = await apiRequest({
+      action: "login",
+      username: username,
+      password: password
+    });
+
+    if (!result.success || !result.token) {
+      throw new Error(result.message || "Login failed");
+    }
+
+    token = result.token;
+
+    document.getElementById("loginSection")
+      .classList.add("hidden");
+
+    document.getElementById("scannerSection")
+      .classList.remove("hidden");
+
+    output.innerHTML = "";
+
+  } catch (error) {
+
+    output.innerHTML =
+      "Login Error: " + error.message;
+
+  }
+
+}
+
+// =====================================
+// START SCANNER
+// =====================================
+
+async function startScanner() {
+
+  if (!token) {
+    alert("Please login first.");
+    return;
+  }
+
+  if (!document.getElementById("classID").value.trim()) {
+    alert("Enter Class ID first.");
+    return;
+  }
 
   scanned = false;
 
@@ -129,47 +287,186 @@ function startScanner() {
     scanner = new Html5Qrcode("reader");
   }
 
-  scanner.start(
-    { facingMode: "environment" },
-    {
-      fps: 10,
-      qrbox: { width: 250, height: 250 }
-    },
-    onScanSuccess,
-    function(error) {}
-  ).catch(function(error) {
+  try {
+
+    await scanner.start(
+      { facingMode: "environment" },
+      {
+        fps: 10,
+        qrbox: {
+          width: 250,
+          height: 250
+        }
+      },
+      onScanSuccess,
+      function(error) {}
+    );
+
+    document.getElementById("result").innerHTML =
+      "Camera started. Scan Student QR.";
+
+  } catch (error) {
 
     document.getElementById("result").innerHTML =
       "Camera Error: " + error;
-
-  });
-
-}
-
-function stopScanner() {
-
-  if (scanner && scanner.isScanning) {
-
-    scanner.stop().catch(function(error) {
-      console.log(error);
-    });
 
   }
 
 }
 
-function onScanSuccess(decodedText) {
+// =====================================
+// STOP SCANNER
+// =====================================
 
-  if (scanned) return;
+async function stopScanner() {
+
+  if (scanner && scanner.isScanning) {
+
+    try {
+      await scanner.stop();
+    } catch (error) {
+      console.log(error);
+    }
+
+  }
+
+}
+
+// =====================================
+// QR SCAN SUCCESS
+// =====================================
+
+async function onScanSuccess(decodedText) {
+
+  if (scanned || processing) return;
 
   scanned = true;
+  processing = true;
 
-  stopScanner();
+  await stopScanner();
+
+  const studentID = decodedText.trim();
+
+  const classID =
+    document.getElementById("classID").value.trim();
+
+  const output =
+    document.getElementById("result");
+
+  output.className = "";
+  output.innerHTML = "Checking payment status...";
+
+  try {
+
+    // STEP 1: CHECK PAYMENT
+
+    const fee = await apiRequest({
+      action: "feeStatus",
+      token: token,
+      studentID: studentID,
+      classID: classID
+    });
+
+    if (!fee.paid) {
+
+      output.className = "unpaid";
+
+      output.innerHTML =
+        "🔴 NOT PAID<br>" +
+        "Student ID: " + escapeHTML(studentID) +
+        "<br>Attendance NOT marked.";
+
+      return;
+    }
+
+    // STEP 2: MARK ATTENDANCE
+
+    output.innerHTML =
+      "🟢 PAID<br>Marking attendance...";
+
+    const attendance = await apiRequest({
+      action: "attendance",
+      token: token,
+      studentID: studentID,
+      classID: classID
+    });
+
+    if (!attendance.success) {
+      throw new Error(
+        attendance.message || "Attendance failed"
+      );
+    }
+
+    output.className = "paid";
+
+    output.innerHTML =
+      "🟢 PAID<br>" +
+      "🟢 ATTENDANCE MARKED<br>" +
+      "Student: " +
+      escapeHTML(attendance.studentName || studentID) +
+      "<br>Class: " +
+      escapeHTML(attendance.className || classID);
+
+  } catch (error) {
+
+    output.className = "unpaid";
+
+    output.innerHTML =
+      "⚠️ " + escapeHTML(error.message);
+
+  } finally {
+
+    processing = false;
+
+    // Allow next student to be scanned
+    setTimeout(function() {
+      scanned = false;
+    }, 1500);
+
+  }
+
+}
+
+// =====================================
+// HTML SECURITY
+// =====================================
+
+function escapeHTML(value) {
+
+  return String(value).replace(/[&<>"']/g, function(char) {
+    return {
+      "&": "&amp;",
+      "<": "&lt;",
+      ">": "&gt;",
+      '"': "&quot;",
+      "'": "&#39;"
+    }[char];
+  });
+
+}
+
+// =====================================
+// LOGOUT
+// =====================================
+
+async function logout() {
+
+  await stopScanner();
+
+  token = null;
+  scanned = false;
+  processing = false;
+
+  document.getElementById("scannerSection")
+    .classList.add("hidden");
+
+  document.getElementById("loginSection")
+    .classList.remove("hidden");
+
+  document.getElementById("password").value = "";
 
   document.getElementById("result").innerHTML =
-    "QR Code Detected!<br>Student ID: " + decodedText;
-
-  // Attendance API connection will be added next.
+    "Waiting for QR Code...";
 
 }
 
